@@ -838,3 +838,13 @@ p.cite { white-space: normal; margin-top: 6px !important; }
 .series .muted { margin: 0 0 6px !important; }
 .series .chapters-row { flex-wrap: wrap; }
 .series .chap { flex: 0 0 auto; min-width: 44px; min-height: 40px; }
+
+/* Section library: units switch + Excel download */
+.lib-tools { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.lib-download { min-height: 40px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 4px; background: #fff; color: var(--ink); font: 600 15px Barlow, sans-serif; cursor: pointer; white-space: nowrap; }
+.lib-download:hover { background: var(--ink); color: #fff; }
+.lib-download:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .lib-top { flex-wrap: wrap; }
+  .lib-tools { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
+}

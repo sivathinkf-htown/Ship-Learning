@@ -1,3 +1,5 @@
+import { downloadWorkbook } from '../tableExport';
+import { sectionsWorkbook } from '../../data/sectionsExport';
 import type { ReactNode } from 'react';
 // Learn → Section library: a catalogue of stiffener sections used on ships (like a supplier
 // catalogue), each family with a size table, a drawing to scale and its properties.
@@ -86,12 +88,25 @@ export function SectionLibrary(props: LibraryProps) {
   }, [page.view, page.view === 'family' ? page.id : '']);
 
   const unitSwitch = (
-    <div className="switch" role="group" aria-label="Units">
-      <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setUnits('metric')}>
-        Metric
-      </button>
-      <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setUnits('imperial')}>
-        Imperial
+    <div className="lib-tools">
+      <div className="switch" role="group" aria-label="Units">
+        <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setUnits('metric')}>
+          Metric
+        </button>
+        <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setUnits('imperial')}>
+          Imperial
+        </button>
+      </div>
+      <button
+        className="lib-download"
+        onClick={async () => {
+          const { sectionPictures, PICTURE_SIZE } = await import('./sectionImages');
+          const pics = await sectionPictures(units).catch(() => ({}));
+          downloadWorkbook(sectionsWorkbook(units, pics, PICTURE_SIZE), `steel-sections-${units}`);
+        }}
+        title="Every shape and size in this library, one sheet per shape"
+      >
+        Download all sections (Excel)
       </button>
     </div>
   );
