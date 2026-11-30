@@ -834,3 +834,7 @@ p.cite { white-space: normal; margin-top: 6px !important; }
   .layout.start .vstage { height: 30vh; height: 30svh; min-height: 200px; }
   .layout.start .vsheet { display: none; }
 }
+.series { margin: 10px 0 4px; }
+.series .muted { margin: 0 0 6px !important; }
+.series .chapters-row { flex-wrap: wrap; }
+.series .chap { flex: 0 0 auto; min-width: 44px; min-height: 40px; }

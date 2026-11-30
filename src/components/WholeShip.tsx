@@ -86,6 +86,10 @@ export function WholeShipScene({ layout, outline, comps, selectedId, onSelect, h
   // Solid hull: cut off at the deck so the compartments can be seen from above.
   const deckCut = useMemo(() => [new THREE.Plane(new THREE.Vector3(0, -1, 0), D + yOff - 0.05)], [D, yOff]);
   const anchors = useMemo(() => new Map(comps.map((c) => [c.id, compAnchor(layout, c.id, c)])), [layout, comps]);
+  const kinIds = useMemo(() => {
+    const sel = selectedId ? byId.get(selectedId) : undefined;
+    return new Set(sel?.series ? comps.filter((c) => c.series?.name === sel.series!.name).map((c) => c.id) : []);
+  }, [selectedId, comps, byId]);
 
   return (
     <group position={[0, yOff, 0]}>
@@ -109,7 +113,9 @@ export function WholeShipScene({ layout, outline, comps, selectedId, onSelect, h
         if (!c || hidden.includes(c.type)) return null;
         const color = COMP_TYPE[c.type].color;
         const sel = selectedId === m.comp;
-        const dim = selectedId !== null && !sel;
+        // The rest of the same numbered set (the other cargo tanks) stays lit, a little softer.
+        const kin = !sel && kinIds.has(m.comp);
+        const dim = selectedId !== null && !sel && !kin;
         return (
           <group key={m.key}>
             <mesh
@@ -127,17 +133,17 @@ export function WholeShipScene({ layout, outline, comps, selectedId, onSelect, h
             >
               <meshStandardMaterial
                 color={color}
-                emissive={sel ? '#ffc400' : hoverId === m.comp ? '#2a3a4a' : '#000000'}
-                emissiveIntensity={sel ? 0.35 : 1}
+                emissive={sel || kin ? '#ffc400' : hoverId === m.comp ? '#2a3a4a' : '#000000'}
+                emissiveIntensity={sel ? 0.35 : kin ? 0.12 : 1}
                 transparent
-                opacity={sel ? 0.88 : dim ? 0.16 : 0.42}
+                opacity={sel ? 0.88 : kin ? 0.6 : dim ? 0.16 : 0.42}
                 depthWrite={sel}
                 side={THREE.DoubleSide}
                 roughness={0.6}
               />
             </mesh>
             <lineSegments geometry={m.edges} raycast={noRaycast}>
-              <lineBasicMaterial color="#1b2430" transparent opacity={sel ? 0.8 : dim ? 0.12 : 0.32} />
+              <lineBasicMaterial color="#1b2430" transparent opacity={sel ? 0.8 : kin ? 0.5 : dim ? 0.12 : 0.32} />
             </lineSegments>
           </group>
         );
@@ -145,7 +151,7 @@ export function WholeShipScene({ layout, outline, comps, selectedId, onSelect, h
 
       {comps.map((c) => {
         const a = anchors.get(c.id);
-        if (!a || hidden.includes(c.type) || (!names && c.id !== selectedId)) return null;
+        if (!a || hidden.includes(c.type) || (!names && c.id !== selectedId && !kinIds.has(c.id))) return null;
         return (
           <Html portal={portal} key={c.id} position={a} center zIndexRange={c.id === selectedId ? [30, 0] : [20, 0]}>
             <button

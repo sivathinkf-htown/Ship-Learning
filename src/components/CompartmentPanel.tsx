@@ -1,4 +1,4 @@
-import { COMP_TYPE, COMP_TYPES, type Compartment } from '../data/compartments';
+import { COMP_TYPE, COMP_TYPES, seriesOf, type Compartment } from '../data/compartments';
 import { compExplain } from '../data/explain';
 import type { ShipDef } from '../data/ships';
 import { ExplainBlock } from './ExplainBlock';
@@ -37,10 +37,10 @@ export function CompartmentPanel({ ship, comps, comp, blockComp, onPick, onSeeSt
             </h4>
             <div className="comp-list">
               {comps
-                .filter((c) => c.type === t.id)
+                .filter((c) => c.type === t.id && (!c.series || c.series.n === 1))
                 .map((c) => (
                   <button key={c.id} onClick={() => onPick(c.id)}>
-                    {c.name}
+                    {c.series ? `${c.series.name} (${c.series.count})` : c.name}
                   </button>
                 ))}
             </div>
@@ -63,8 +63,28 @@ export function CompartmentPanel({ ship, comps, comp, blockComp, onPick, onSeeSt
         <span className="sw" style={{ background: t.color }} />
         {t.name}
       </p>
-      <h2>{comp.name}</h2>
+      <h2>{comp.series ? comp.series.name : comp.name}</h2>
       {comp.status === 'draft' && <span className="badge">Draft, not yet checked by an expert</span>}
+      {comp.series && (
+        <div className="series" role="group" aria-label={comp.series.name}>
+          <p className="muted small">
+            {comp.series.count} of them, all built and used the same way. Tap a number to pick one.
+          </p>
+          <div className="chapters-row">
+            {seriesOf(comps, comp).map((c) => (
+              <button
+                key={c.id}
+                className={`chap${c.id === comp.id ? ' on' : ''}`}
+                aria-pressed={c.id === comp.id}
+                aria-label={c.name}
+                onClick={() => onPick(c.id)}
+              >
+                {c.series!.n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <h3>What it is</h3>
       <p>{link(comp.what)}</p>
       <h3>What it does</h3>
@@ -72,8 +92,11 @@ export function CompartmentPanel({ ship, comps, comp, blockComp, onPick, onSeeSt
       <ExplainBlock ex={compExplain(ship.id, comp.id)} link={link} />
       {comp.around && (
         <>
-          <h3>Around it</h3>
-          <p>{comp.around}</p>
+          <h3>{comp.series ? `Around ${comp.name.toLowerCase()}` : 'Around it'}</h3>
+          <p>
+            {comp.around}
+            {comp.series && comp.id === blockComp ? ' The mid-ship block is a slice from this one.' : ''}
+          </p>
         </>
       )}
       {comp.structure && (
@@ -83,8 +106,8 @@ export function CompartmentPanel({ ship, comps, comp, blockComp, onPick, onSeeSt
           </button>
           {comp.id !== blockComp && (
             <p className="muted small">
-              The structure view shows a slice of {comps.find((c) => c.id === blockComp)?.name.toLowerCase()}. This space is
-              built the same way along the cargo area.
+              The structure view shows a slice of {comps.find((c) => c.id === blockComp)?.name.toLowerCase()}.{' '}
+              {comp.series ? 'They are all built the same way.' : 'This space is built the same way along the cargo area.'}
             </p>
           )}
         </div>

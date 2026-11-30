@@ -31,6 +31,8 @@ export interface Compartment {
   part7: string;
   /** Part of the cargo area, so the mid-ship structure view applies. */
   structure?: boolean;
+  /** One of a numbered set of identical spaces (cargo tanks 1-6): shown as one entry and one page. */
+  series?: { name: string; n: number; count: number };
   status: 'draft' | 'reviewed';
 }
 
@@ -101,6 +103,7 @@ const numbered = (
       what,
       does,
       around: `Forward: ${fwd} · Aft: ${aft} · ${sides}`,
+      series: { name: `${prefix}s`, n, count },
       part7,
       structure: true,
     };
@@ -424,3 +427,7 @@ export const BLOCK_WHERE: Record<ShipTypeId, string> = {
   gas: 'This block is a slice from cargo tank 2, near the middle of the ship.',
   osv: 'This block is a slice from under the open cargo deck, around the liquid cargo tanks.',
 };
+
+/** The other spaces in the same numbered set (including this one), in order. */
+export const seriesOf = (comps: Compartment[], comp: Compartment): Compartment[] =>
+  comp.series ? comps.filter((c) => c.series?.name === comp.series!.name) : [comp];
