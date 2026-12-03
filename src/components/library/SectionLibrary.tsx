@@ -62,6 +62,8 @@ export interface LibraryProps {
   backChip?: ReactNode;
   /** Back / next bar along the Learn path. */
   footer?: ReactNode;
+  /** Tells the app which shape's page is open (null: the library's front page), for the web address. */
+  onPage?: (id: FamilyId | null) => void;
 }
 
 export function SectionLibrary(props: LibraryProps) {
@@ -81,11 +83,14 @@ export function SectionLibrary(props: LibraryProps) {
     }
   };
   const top = useRef<HTMLDivElement>(null);
+  const pageId = page.view === 'family' ? page.id : null;
+  const { onPage } = props;
   useEffect(() => {
     // New page: start at the top (the page itself scrolls on phones).
     top.current?.scrollTo({ top: 0 });
     if (isPhone()) window.scrollTo({ top: 0 });
-  }, [page.view, page.view === 'family' ? page.id : '']);
+    onPage?.(pageId);
+  }, [page.view, pageId, onPage]);
 
   const unitSwitch = (
     <div className="lib-tools">

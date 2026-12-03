@@ -3,8 +3,10 @@ import { CompartmentPanel } from './components/CompartmentPanel';
 import { LocalCorrosionPanel, localLens } from './components/LocalCorrosionPanel';
 import { FlowNav, type FlowStep } from './components/FlowNav';
 import { crackLens, crackSpots } from './lessons/cracks';
-import { StartPanel } from './components/StartPanel';
-import { CHAPTERS, loadSeen, saveSeen, type ChapterId } from './lessons/chapters';
+import { HomePanel, type Door } from './components/HomePanel';
+import { ContentsMenu, type MenuGroup } from './components/ContentsMenu';
+import { CHAPTERS } from './lessons/chapters';
+import { HOME, parseHash, pathOf, toHash, type Route } from './route';
 import { tourLens, tourSteps } from './lessons/tour';
 import { CorrosionPanel } from './components/CorrosionPanel';
 import { StructurePanel } from './components/StructurePanel';
@@ -27,7 +29,7 @@ import { compartmentsFor } from './data/compartments';
 import { layoutFor } from './model/layouts';
 import { modelFor, SHIPS } from './data/ships';
 import type { Construction, ShipTypeId } from './data/types';
-import type { FamilyId } from './data/sections';
+import { FAMILY_BY_ID, type FamilyId } from './data/sections';
 import { corrosionLens, type CorrosionMode } from './lenses/corrosionLens';
 import { tmLens, type TmSelection } from './lenses/tmLens';
 import { structureLens, tagOfPart, type RefView } from './lenses/structureLens';
@@ -35,36 +37,93 @@ import { cellFor, STRUCTURE_BY_TAG } from './data/structures';
 
 type Topic = 'surveys' | 'tm' | 'corrosion' | 'structures';
 type Tab = 'learn' | 'rules';
-type LearnView = ViewMode | 'library' | 'start';
+type LearnView = ViewMode | 'library' | 'home';
+const TOPICS: Topic[] = ['surveys', 'tm', 'corrosion', 'structures'];
+const CORR_MODES: CorrosionMode[] = ['limits', 'global', 'suspect', 'local'];
+
+/** What a web address opens (anything unknown falls back to the home page). */
+function viewOf(r: Route) {
+  const ship = SHIPS.find((s) => s.id === r.ship) ?? SHIPS[0];
+  const partOk = r.part && ship.parts.some((p) => p.id === r.part) ? r.part : null;
+  const spaceOk = r.space && compartmentsFor(ship.id).some((c) => c.id === r.space) ? r.space : null;
+  const v = {
+    tab: 'learn' as Tab,
+    learnView: 'home' as LearnView,
+    explore: false,
+    lesson: null as LessonId | null,
+    topic: 'surveys' as Topic,
+    surveyMode: SURVEY_PAGES[0]?.id as SurveyMode,
+    corrMode: 'limits' as CorrosionMode,
+    shipId: ship.id,
+    selectedId: null as string | null,
+    compId: null as string | null,
+    step: r.step,
+    libId: null as FamilyId | null,
+  };
+  if (r.side === 'rules') {
+    if (!SHOW_RULES || !TOPICS.includes(r.page as Topic)) return v;
+    v.tab = 'rules';
+    v.topic = r.page as Topic;
+    if (v.topic === 'surveys' && SURVEY_PAGES.some((p) => p.id === r.sub)) v.surveyMode = r.sub as SurveyMode;
+    if (v.topic === 'corrosion' && CORR_MODES.includes(r.sub as CorrosionMode)) v.corrMode = r.sub as CorrosionMode;
+    v.selectedId = partOk;
+    return v;
+  }
+  if (r.page === 'explore') {
+    v.learnView = r.sub === 'block' ? 'block' : 'whole';
+    v.explore = true;
+    v.selectedId = v.learnView === 'block' ? partOk : null;
+    v.compId = v.learnView === 'whole' ? spaceOk : null;
+  } else if (r.page === 'lesson' && CHAPTERS.some((c) => c.id === r.sub)) {
+    if (r.sub === 'whole') {
+      v.learnView = 'whole';
+      v.compId = spaceOk;
+    } else {
+      v.learnView = 'block';
+      v.lesson = r.sub as LessonId;
+    }
+  } else if (r.page === 'sections') {
+    v.learnView = 'library';
+    v.libId = r.sub && r.sub in FAMILY_BY_ID ? (r.sub as FamilyId) : null;
+  }
+  return v;
+}
 
 export default function App() {
-  const [tabState, setTab] = useState<Tab>('learn');
+  const [init] = useState(() => viewOf(parseHash(window.location.hash)));
+  const [tabState, setTab] = useState<Tab>(init.tab);
   // With the rules side switched off, only Learn exists.
   const tab: Tab = SHOW_RULES ? tabState : 'learn';
   useEffect(() => {
     document.title = APP_TITLE;
   }, []);
-  const [learnView, setLearnView] = useState<LearnView>('start');
-  const [compId, setCompId] = useState<string | null>(null);
-  const [topic, setTopic] = useState<Topic>('surveys');
-  const [surveyStep, setSurveyStep] = useState(0);
-  const [surveyMode, setSurveyMode] = useState<SurveyMode>('cycle');
+  const [learnView, setLearnView] = useState<LearnView>(init.learnView);
+  // Whole ship as a free look round (Explore), rather than lesson 1.
+  const [explore, setExplore] = useState(init.explore);
+  const [menu, setMenu] = useState(false);
+  const closeMenu = useCallback(() => setMenu(false), []);
+  const [compId, setCompId] = useState<string | null>(init.compId);
+  const [topic, setTopic] = useState<Topic>(init.topic);
+  const [surveyStep, setSurveyStep] = useState(init.topic === 'surveys' ? init.step : 0);
+  const [surveyMode, setSurveyMode] = useState<SurveyMode>(init.surveyMode);
   const [surveyNo, setSurveyNo] = useState(1);
   const [tmSel, setTmSel] = useState<TmSelection>('all');
-  const [shipId, setShipId] = useState<ShipTypeId>('tanker');
+  const [shipId, setShipId] = useState<ShipTypeId>(init.shipId);
   const [construction, setConstruction] = useState<Construction>('nonCSR');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [corrMode, setCorrMode] = useState<CorrosionMode>('limits');
-  const [column, setColumn] = useState(SHIPS[0].corrosion.defaultColumn);
+  const [selectedId, setSelectedId] = useState<string | null>(init.selectedId);
+  const [corrMode, setCorrMode] = useState<CorrosionMode>(init.corrMode);
+  const [column, setColumn] = useState(SHIPS.find((s) => s.id === init.shipId)!.corrosion.defaultColumn);
   const [refView, setRefView] = useState<RefView>('both');
   const [structTag, setStructTag] = useState<string | null>(null);
   // Learn lessons drawn on the mid-ship block, and the glossary card (null = all terms, undefined = closed).
-  const [lesson, setLesson] = useState<LessonId | null>(null);
-  const [loadStepState, setLoadStep] = useState(0);
+  const [lesson, setLesson] = useState<LessonId | null>(init.lesson);
+  const [loadStepState, setLoadStep] = useState(init.lesson ? init.step : 0);
   const [term, setTerm] = useState<string | null | undefined>(undefined);
   const closeTerm = useCallback(() => setTerm(undefined), []);
   // Part panel → Sections page for that stiffener shape.
-  const [libOpen, setLibOpen] = useState<{ id: FamilyId | null; key: number } | null>(null);
+  const [libOpen, setLibOpen] = useState<{ id: FamilyId | null; key: number } | null>(init.libId ? { id: init.libId, key: 0 } : null);
+  // The shape page open in Sections right now (for the web address).
+  const [libPage, setLibPage] = useState<FamilyId | null>(init.libId);
   const libHome = () => setLibOpen((o) => ({ id: null, key: (o?.key ?? 0) + 1 }));
   const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const [info, setInfo] = useState<InfoTarget | null>(null);
@@ -102,29 +161,22 @@ export default function App() {
   const comp = comps.find((c) => c.id === compId) ?? null;
   const library = tab === 'learn' && learnView === 'library';
   const inLesson = tab === 'learn' && lesson !== null;
-  const mode: ViewMode = inLesson ? 'block' : tab === 'learn' && (learnView === 'whole' || learnView === 'start') ? 'whole' : 'block';
-  const onStart = tab === 'learn' && learnView === 'start' && !inLesson;
-  // Which lesson is on screen (-1: Start here or Sections). The mid-ship block outside the tour counts as lesson 2.
+  const mode: ViewMode = inLesson ? 'block' : tab === 'learn' && (learnView === 'whole' || learnView === 'home') ? 'whole' : 'block';
+  const onHome = tab === 'learn' && learnView === 'home' && !inLesson;
+  // Which lesson is on screen (-1: none). The whole ship is lesson 1 unless you are just exploring.
   const chapterAt =
-    tab !== 'learn' || library || onStart
+    tab !== 'learn' || library || onHome
       ? -1
       : lesson
         ? CHAPTERS.findIndex((c) => c.id === lesson)
-        : learnView === 'whole'
+        : learnView === 'whole' && !explore
           ? 0
-          : 1;
+          : -1;
+  // Explore: the model on its own, whole ship or mid-ship block, no lesson.
+  const exploring = tab === 'learn' && !library && !onHome && chapterAt < 0;
   const [lastChapter, setLastChapter] = useState(0);
-  const [seen, setSeen] = useState<ChapterId[]>(() => loadSeen());
   useEffect(() => {
-    if (chapterAt < 0) return;
-    setLastChapter(chapterAt);
-    const id = CHAPTERS[chapterAt].id;
-    setSeen((s) => {
-      if (s.includes(id)) return s;
-      const next = [...s, id];
-      saveSeen(next);
-      return next;
-    });
+    if (chapterAt >= 0) setLastChapter(chapterAt);
   }, [chapterAt]);
   const lessonLen = lesson === 'cracks' ? crackSpots(shipId, model).length : lesson === 'tour' ? tourSteps(ship.parts).length : LOAD_PATHS[shipId].length;
   const loadStep = Math.min(loadStepState, lessonLen - 1);
@@ -134,7 +186,7 @@ export default function App() {
 
   // "Back to …": a link that takes you somewhere else remembers where you were, so one tap brings you back.
   type Place = {
-    tab: Tab; topic: Topic; learnView: LearnView; lesson: LessonId | null; loadStep: number;
+    tab: Tab; topic: Topic; learnView: LearnView; explore: boolean; lesson: LessonId | null; loadStep: number;
     selectedId: string | null; compId: string | null; term: string | null | undefined; libId: FamilyId | null;
     surveyStep: number; surveyMode: SurveyMode; corrMode: CorrosionMode; tmSel: TmSelection; info: InfoTarget | null;
     shipId: ShipTypeId; structTag: string | null;
@@ -152,15 +204,15 @@ export default function App() {
         ? 'the glossary'
         : learnView === 'library'
           ? 'Sections'
-          : learnView === 'start' && !lesson
-            ? 'Start here'
+          : learnView === 'home' && !lesson
+            ? 'Home'
           : lesson
             ? LESSON_NAME[lesson]
             : learnView === 'block'
               ? (part?.name ?? 'the mid-ship block')
               : (comp?.name ?? 'the whole ship');
   const herePlace = (): Place => ({
-    tab, topic, learnView, lesson, loadStep: loadStepState, selectedId, compId, term, libId: libOpen?.id ?? null,
+    tab, topic, learnView, explore, lesson, loadStep: loadStepState, selectedId, compId, term, libId: libOpen?.id ?? null,
     surveyStep, surveyMode, corrMode, tmSel, info, shipId, structTag,
   });
   /** Run a jump, and offer a way back to here. `label`/`at` override the name and place (e.g. a Sections page). */
@@ -177,6 +229,7 @@ export default function App() {
     setTab(p.tab);
     setTopic(p.topic);
     setLearnView(p.learnView);
+    setExplore(p.explore);
     if (p.learnView === 'library') setLibOpen((o) => ({ id: p.libId, key: (o?.key ?? 0) + 1 }));
     setLesson(p.lesson);
     setLoadStep(p.loadStep);
@@ -241,11 +294,25 @@ export default function App() {
     [showSurveys, surveyStep, surveyMode, surveyNo, parts, inLesson, lesson, model, loadStep, shipId, showTm, showCorr, showRef, ship, tmSel, corr, corrMode, column, effConstruction, refView, structTag, construction],
   );
 
+  const sideMem = useRef<Record<Tab, { sel: string | null; comp: string | null }>>({
+    learn: { sel: null, comp: null },
+    rules: { sel: null, comp: null },
+  });
+  const switchSide = (t: Tab) => {
+    setBack(null);
+    if (t === tab) return;
+    sideMem.current[tab] = { sel: selectedId, comp: compId };
+    setTab(t);
+    setSelectedId(sideMem.current[t].sel);
+    setCompId(sideMem.current[t].comp);
+    window.scrollTo({ top: 0 });
+  };
   const pickShip = (id: ShipTypeId) => {
     const next = SHIPS.find((s) => s.id === id)!;
     setShipId(id);
     setSelectedId(null);
     setCompId(null);
+    sideMem.current = { learn: { sel: null, comp: null }, rules: { sel: null, comp: null } };
     setInfo((i) => (i?.partId ? null : i)); // a part card belongs to the old ship
     setTmSel('all');
     setColumn(next.corrosion.defaultColumn);
@@ -282,6 +349,7 @@ export default function App() {
       setSelectedId(h.id);
     } else {
       setLearnView('whole');
+      setExplore(true);
       setCompId(h.id);
     }
     // Phones: the search box is below the model, so scroll up to show where it is.
@@ -436,7 +504,7 @@ export default function App() {
             {CHAPTERS.map((c, i) => (
               <button
                 key={c.id}
-                className={`chap${i === chapterAt ? ' on' : ''}${seen.includes(c.id) ? ' seen' : ''}`}
+                className={`chap${i === chapterAt ? ' on' : ''}`}
                 aria-current={i === chapterAt ? 'step' : undefined}
                 aria-label={`Lesson ${i + 1}: ${c.title}`}
                 title={c.title}
@@ -447,6 +515,26 @@ export default function App() {
             ))}
           </div>
         </nav>
+      )}
+      {exploring && (
+        <>
+          <p className="crumbs">
+            <button className="linklike u" onClick={() => openView('home')}>
+              {ship.short}
+            </button>{' '}
+            › <strong>{mode === 'whole' ? 'Whole ship' : 'Mid-ship block'}</strong>
+            {mode === 'block' && part && <> › {part.name}</>}
+            {mode === 'whole' && comp && <> › {comp.name}</>}
+          </p>
+          <div className="seg full" role="group" aria-label="Model">
+            <button className={mode === 'whole' ? 'on' : ''} aria-pressed={mode === 'whole'} onClick={() => openExplore('whole')}>
+              Whole ship
+            </button>
+            <button className={mode === 'block' ? 'on' : ''} aria-pressed={mode === 'block'} onClick={() => openExplore('block')}>
+              Mid-ship block
+            </button>
+          </div>
+        </>
       )}
       <SearchBox ships={SHIPS} shipId={shipId} onPick={pickHit} />
     </div>
@@ -466,8 +554,8 @@ export default function App() {
               : lesson === 'tour'
                 ? 'Lesson: tour of the block'
                 : 'Lesson: how loads flow'
-          : onStart
-            ? 'Start here'
+          : onHome
+            ? 'Home'
             : mode === 'whole'
             ? 'Whole ship'
             : 'Mid-ship block',
@@ -478,10 +566,24 @@ export default function App() {
   const openView = (v: LearnView) => {
     setBack(null);
     setLesson(null);
+    setExplore(false);
     if (v === 'library') libHome();
     if (v === 'whole') setCompId(null);
     setLearnView(v);
     window.scrollTo({ top: 0 });
+  };
+  /** Explore: the model on its own (whole ship or mid-ship block), from the Learn side. */
+  const openExplore = (v: ViewMode) => {
+    switchSide('learn');
+    setLesson(null);
+    setLearnView(v);
+    setExplore(true);
+    if (v === 'whole') setCompId(null);
+    window.scrollTo({ top: 0 });
+  };
+  const goHome = () => {
+    switchSide('learn');
+    openView('home');
   };
   const openLesson = (id: LessonId) => {
     setBack(null);
@@ -528,12 +630,12 @@ export default function App() {
     else openLesson(id);
   };
   const learnFlow: FlowStep[] = CHAPTERS.map((c, i) => ({ name: c.title, go: () => openChapter(i) }));
-  const startStep: FlowStep = { name: 'Start here', go: () => openView('start') };
+  const homeStep: FlowStep = { name: 'Home', go: goHome };
   const toRules = SHOW_RULES
     ? {
         name: 'Part 7 rules: How surveys work',
         go: () => {
-          setTab('rules');
+          switchSide('rules');
           goTopic('surveys');
         },
       }
@@ -548,34 +650,178 @@ export default function App() {
         before={{
           name: 'Learn: Where cracks start',
           go: () => {
-            setTab('learn');
+            switchSide('learn');
             openLesson('cracks');
           },
         }}
       />
     ) : library ? (
-      <FlowNav steps={[startStep, { name: 'Sections', go: () => {} }]} at={1} label="Learn" counter="" after={{ name: `Lessons: ${CHAPTERS[lastChapter].title}`, go: () => openChapter(lastChapter) }} />
-    ) : onStart ? null : (
+      <FlowNav steps={[homeStep, { name: 'Sections', go: () => {} }]} at={1} label="Learn" counter="" after={{ name: `Lessons: ${CHAPTERS[lastChapter].title}`, go: () => openChapter(lastChapter) }} />
+    ) : onHome ? null : exploring ? (
+      <FlowNav steps={[homeStep, { name: 'Explore', go: () => {} }]} at={1} label="Explore" counter="" after={{ name: `Lesson 1: ${CHAPTERS[0].title}`, go: () => openChapter(0) }} />
+    ) : (
       <FlowNav
         steps={learnFlow}
         at={Math.max(chapterAt, 0)}
         label="Lessons"
         counter={`Lesson ${Math.max(chapterAt, 0) + 1} of ${CHAPTERS.length}`}
-        before={startStep}
+        before={homeStep}
         after={toRules}
       />
     );
+
+  // Home page: the ways in.
+  const doors: Door[] = [
+    { title: 'Explore', blurb: 'The 3D model: the whole ship, or one block of the hull', go: () => openExplore('whole') },
+    { title: 'Learn', blurb: 'Five short lessons, in order', go: () => openChapter(0) },
+    { title: 'Look up', blurb: 'Steel sections and their standard sizes', go: () => openView('library') },
+    ...(SHOW_RULES
+      ? [{ title: 'Part 7 rules', blurb: 'Surveys, TM forms and corrosion limits', locked: true, go: () => { switchSide('rules'); goTopic('surveys'); } }]
+      : []),
+  ];
+  // Contents menu: every page, the one on screen marked.
+  const toLearn = (fn: () => void) => () => {
+    if (tab !== 'learn') switchSide('learn');
+    fn();
+  };
+  const toRulesPage = (fn: () => void) => () => {
+    if (tab !== 'rules') switchSide('rules');
+    fn();
+  };
+  const menuGroups: MenuGroup[] = [
+    {
+      title: '3D model',
+      row: true,
+      items: [
+        { label: 'Whole ship', on: exploring && mode === 'whole', go: () => openExplore('whole') },
+        { label: 'Mid-ship block', on: exploring && mode === 'block', go: () => openExplore('block') },
+      ],
+    },
+    { title: 'Lessons', items: CHAPTERS.map((c, i) => ({ label: `${i + 1}. ${c.title}`, on: chapterAt === i, go: toLearn(() => openChapter(i)) })) },
+    {
+      title: 'Look up',
+      row: true,
+      items: [
+        { label: 'Sections', on: library, go: toLearn(() => openView('library')) },
+        {
+          label: 'Glossary',
+          on: tab === 'learn' && term === null,
+          go: toLearn(() => {
+            if (library) openView('home');
+            setTerm(null);
+          }),
+        },
+      ],
+    },
+    ...(SHOW_RULES
+      ? [
+          {
+            title: 'Part 7 rules: how surveys work',
+            items: SURVEY_PAGES.map((p, i) => ({ label: p.title, on: showSurveys && surveyAt === i, go: toRulesPage(() => goSurveyPage(i)) })),
+          },
+          {
+            title: 'Part 7 rules: look up',
+            items: (['tm', 'corrosion', 'structures'] as const).map((t) => ({ label: TOPIC_NAME[t], on: tab === 'rules' && topic === t, go: toRulesPage(() => goTopic(t)) })),
+          },
+        ]
+      : []),
+  ];
+
+  // The web address follows the page on screen; the browser's back button goes to the last page.
+  const route: Route =
+    tab === 'rules'
+      ? {
+          side: 'rules',
+          page: topic,
+          sub: topic === 'surveys' ? surveyMode : topic === 'corrosion' ? corrMode : null,
+          ship: shipId,
+          part: selectedId,
+          space: null,
+          step: showSurveys && surveyMode === 'steps' ? surveyStep : 0,
+        }
+      : library
+        ? { ...HOME, page: 'sections', sub: libPage, ship: shipId }
+        : onHome
+          ? { ...HOME, ship: shipId }
+          : chapterAt >= 0
+            ? {
+                ...HOME,
+                page: 'lesson',
+                sub: CHAPTERS[chapterAt].id,
+                ship: shipId,
+                space: lesson ? null : compId,
+                step: lesson ? loadStep : 0,
+              }
+            : { ...HOME, page: 'explore', sub: mode, ship: shipId, part: mode === 'block' ? selectedId : null, space: mode === 'whole' ? compId : null };
+  const hash = toHash(route);
+  const fromPop = useRef(false);
+  useEffect(() => {
+    const now = window.location.hash;
+    if (hash === now) {
+      fromPop.current = false;
+      return;
+    }
+    // A new page adds a step to the browser's history; a detail (picked part, lesson step) just updates it.
+    if (fromPop.current || !now || pathOf(hash) === pathOf(now)) window.history.replaceState(null, '', hash);
+    else window.history.pushState(null, '', hash);
+    fromPop.current = false;
+  }, [hash]);
+  const shipRef = useRef(shipId);
+  shipRef.current = shipId;
+  useEffect(() => {
+    const onPop = () => {
+      const v = viewOf(parseHash(window.location.hash));
+      fromPop.current = true;
+      if (v.shipId !== shipRef.current) {
+        const next = SHIPS.find((x) => x.id === v.shipId)!;
+        setShipId(v.shipId);
+        setColumn(next.corrosion.defaultColumn);
+        setTmSel('all');
+      }
+      setMenu(false);
+      setTerm(undefined);
+      setInfo(null);
+      setBack(null);
+      setTab(v.tab);
+      setLearnView(v.learnView);
+      setExplore(v.explore);
+      setLesson(v.lesson);
+      setLoadStep(v.lesson ? v.step : 0);
+      setTopic(v.topic);
+      setSurveyMode(v.surveyMode);
+      setSurveyStep(v.topic === 'surveys' ? v.step : 0);
+      setCorrMode(v.corrMode);
+      setSelectedId(v.selectedId);
+      setCompId(v.compId);
+      if (v.learnView === 'library') setLibOpen((o) => ({ id: v.libId, key: (o?.key ?? 0) + 1 }));
+      window.scrollTo({ top: 0 });
+      setTimeout(() => (fromPop.current = false), 100);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   return (
     <GlossaryContext.Provider value={tab === 'learn' ? setTerm : null}>
     <InfoContext.Provider value={tab === 'rules' ? setInfo : null}>
     <div className="app">
       <header className={`topbar${tab === 'rules' ? ' rules' : ''}`}>
-        <h1 className="brand">Ship Structures</h1>
+        <button className="menu-btn" onClick={() => setMenu(true)} aria-label="Open contents" aria-haspopup="dialog" aria-expanded={menu}>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" strokeWidth="2" />
+          </svg>
+          <span className="long">Contents</span>
+        </button>
+        <h1 className="brand">
+          <button onClick={goHome}>Ship Structures</button>
+        </h1>
         {tab === 'learn' ? (
           <nav className="views" aria-label="Learn view">
-            <button className={onStart ? 'on' : ''} aria-current={onStart ? 'page' : undefined} onClick={() => openView('start')}>
-              Start here
+            <button className={onHome ? 'on' : ''} aria-current={onHome ? 'page' : undefined} onClick={() => openView('home')}>
+              Home
+            </button>
+            <button className={exploring ? 'on' : ''} aria-current={exploring ? 'page' : undefined} onClick={() => openExplore(exploring ? mode : 'whole')}>
+              Explore
             </button>
             <button className={chapterAt >= 0 ? 'on' : ''} aria-current={chapterAt >= 0 ? 'page' : undefined} onClick={() => openChapter(lastChapter)}>
               Lessons
@@ -625,22 +871,17 @@ export default function App() {
         )}
         {SHOW_RULES && (
           <div className="switch side" role="group" aria-label="Part of the app">
-            <button className={tab === 'learn' ? 'on' : ''} aria-pressed={tab === 'learn'} onClick={() => {
-                setBack(null);
-                setTab('learn');
-              }}>
+            <button className={tab === 'learn' ? 'on' : ''} aria-pressed={tab === 'learn'} onClick={() => switchSide('learn')}>
               Learn
             </button>
-            <button className={tab === 'rules' ? 'on' : ''} aria-pressed={tab === 'rules'} onClick={() => {
-                setBack(null);
-                setTab('rules');
-              }}>
+            <button className={tab === 'rules' ? 'on' : ''} aria-pressed={tab === 'rules'} onClick={() => switchSide('rules')}>
               <span className="long">Part 7 rules</span>
               <span className="short">Rules</span>
             </button>
           </div>
         )}
       </header>
+      {menu && <ContentsMenu groups={menuGroups} back={back ? { label: back.label, go: goBack } : null} onHome={goHome} onClose={closeMenu} />}
 
       {library ? (
         <SectionLibrary
@@ -660,9 +901,10 @@ export default function App() {
           }
           backChip={backChip}
           footer={flowNav}
+          onPage={setLibPage}
         />
       ) : (
-      <main className={`layout${showRef ? ' wide-panel' : ''}${onStart ? ' start' : ''}`}>
+      <main className={`layout${showRef ? ' wide-panel' : ''}${onHome ? ' home' : ''}`}>
         <section className="viewer" aria-label="3D model">
           <ShipViewer
             mode={mode}
@@ -764,17 +1006,8 @@ export default function App() {
               model={model}
               onExplore={() => openView('block')}
             />
-          ) : onStart ? (
-            <StartPanel
-              ships={SHIPS}
-              ship={ship}
-              seen={seen}
-              onPickShip={pickShip}
-              onOpenChapter={openChapter}
-              onOpenSections={() => openView('library')}
-              onOpenTerms={() => setTerm(null)}
-              nextStep={toRules}
-            />
+          ) : onHome ? (
+            <HomePanel ships={SHIPS} ship={ship} doors={doors} onPickShip={pickShip} onOpenChapter={openChapter} />
           ) : mode === 'whole' ? (
             <CompartmentPanel
               ship={ship}

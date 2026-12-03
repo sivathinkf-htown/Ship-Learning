@@ -9,21 +9,3 @@ export const CHAPTERS: { id: ChapterId; title: string; blurb: string }[] = [
   { id: 'beam', title: 'The ship as a beam', blurb: 'Why the whole hull bends, and why deck and bottom matter most.' },
   { id: 'cracks', title: 'Where cracks start', blurb: 'The spots where steel usually cracks first, and why.' },
 ];
-
-// Which lessons have been opened, kept in this browser only.
-const KEY = 'learn-seen';
-export function loadSeen(): ChapterId[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((x) => CHAPTERS.some((c) => c.id === x)) : [];
-  } catch {
-    return [];
-  }
-}
-export function saveSeen(ids: ChapterId[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(ids));
-  } catch {
-    // Private mode or storage off: progress just isn't kept.
-  }
-}
