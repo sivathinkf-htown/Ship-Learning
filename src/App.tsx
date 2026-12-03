@@ -25,6 +25,7 @@ import { GlossaryCard, GlossaryContext } from './components/Glossary';
 import { TERM_BY_ID } from './data/glossary';
 import { beamLens, loadLens, LOAD_PATHS, type LessonId } from './lessons/lessons';
 import { TmPanel } from './components/TmPanel';
+import { PartSurveyBox } from './components/PartSurveyBox';
 import { compartmentsFor } from './data/compartments';
 import { layoutFor } from './model/layouts';
 import { modelFor, SHIPS } from './data/ships';
@@ -178,7 +179,8 @@ export default function App() {
   useEffect(() => {
     if (chapterAt >= 0) setLastChapter(chapterAt);
   }, [chapterAt]);
-  const lessonLen = lesson === 'cracks' ? crackSpots(shipId, model).length : lesson === 'tour' ? tourSteps(ship.parts).length : LOAD_PATHS[shipId].length;
+  const cracks = useMemo(() => crackSpots(shipId, model), [shipId, model]);
+  const lessonLen = lesson === 'cracks' ? cracks.length : lesson === 'tour' ? tourSteps(ship.parts).length : LOAD_PATHS[shipId].length;
   const loadStep = Math.min(loadStepState, lessonLen - 1);
   const parts = ship.parts;
   const corr = ship.corrosion;
@@ -581,6 +583,12 @@ export default function App() {
     if (v === 'whole') setCompId(null);
     window.scrollTo({ top: 0 });
   };
+  /** Mid-ship block with nothing picked: the panel lists every part. */
+  const openPartsList = () => {
+    openExplore('block');
+    setSelectedId(null);
+    setTimeout(() => document.getElementById('all-parts')?.scrollIntoView({ block: 'start' }), 60);
+  };
   const goHome = () => {
     switchSide('learn');
     openView('home');
@@ -674,7 +682,7 @@ export default function App() {
   const doors: Door[] = [
     { title: 'Explore', blurb: 'The 3D model: the whole ship, or one block of the hull', go: () => openExplore('whole') },
     { title: 'Learn', blurb: 'Five short lessons, in order', go: () => openChapter(0) },
-    { title: 'Look up', blurb: 'Steel sections and their standard sizes', go: () => openView('library') },
+    { title: 'Look up', blurb: 'Every part, steel sections and terms', go: openPartsList },
     ...(SHOW_RULES
       ? [{ title: 'Part 7 rules', blurb: 'Surveys, TM forms and corrosion limits', locked: true, go: () => { switchSide('rules'); goTopic('surveys'); } }]
       : []),
@@ -702,6 +710,7 @@ export default function App() {
       title: 'Look up',
       row: true,
       items: [
+        { label: 'Parts', on: false, go: toLearn(openPartsList) },
         { label: 'Sections', on: library, go: toLearn(() => openView('library')) },
         {
           label: 'Glossary',
@@ -1028,6 +1037,30 @@ export default function App() {
               ship={ship}
               profiles={model.profiles}
               onPickPart={(id) => jump(() => setSelectedId(id))}
+              cracks={cracks}
+              onOpenCracks={(i) =>
+                jump(() => {
+                  openLesson('cracks');
+                  setLoadStep(i);
+                })
+              }
+              survey={
+                SHOW_RULES && part ? (
+                  <PartSurveyBox
+                    ship={ship}
+                    partId={part.id}
+                    construction={effConstruction}
+                    onOpen={(t) =>
+                      jump(() => {
+                        switchSide('rules');
+                        setSelectedId(part.id);
+                        if (t === 'surveys') goSurveyPage(SURVEY_PAGES.findIndex((p) => p.id === 'age'));
+                        else goTopic(t);
+                      })
+                    }
+                  />
+                ) : undefined
+              }
               onOpenSection={(id) =>
                 jump(() => {
                   setLibOpen((o) => ({ id, key: (o?.key ?? 0) + 1 }));

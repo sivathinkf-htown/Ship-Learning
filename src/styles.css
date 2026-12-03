@@ -901,3 +901,25 @@ p.cite { white-space: normal; margin-top: 6px !important; }
 .crumbs { margin: 0 0 8px !important; font-size: 14px; color: var(--muted); }
 .crumbs strong { color: var(--ink); font-weight: 600; }
 .phead .crumbs + .seg { margin-bottom: 10px; }
+
+/* Part page: where it cracks, every part, and (private site) what the rules say at a survey */
+.part-crack { margin: 0 0 10px; }
+.parts-index { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 20px; }
+.parts-index h4 { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.parts-index h4 .sw { width: 12px; height: 12px; border-radius: 2px; }
+.parts-index ul { list-style: none; margin: 0; padding: 0; }
+.parts-index li { padding: 3px 0; font-size: 15px; }
+.atsurvey { margin: 20px 0 8px; padding: 14px 16px; border-radius: 8px; background: var(--ink); color: #fff; }
+.atsurvey-kicker { display: flex; align-items: center; gap: 6px; margin: 0 0 2px !important; font-size: 12px !important; font-weight: 600; color: var(--mark); }
+.reading .atsurvey h3 { margin: 0 0 8px; color: #fff; }
+.atsurvey dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 14px; line-height: 1.45; }
+.atsurvey dt { color: #c3cdd4; }
+.atsurvey dd { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.atsurvey .muted { color: #c3cdd4 !important; }
+.atsurvey-val strong { font-weight: 600; }
+.atsurvey-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.atsurvey-links button { min-height: 40px; padding: 0 12px; border: 1px solid #5b6d79; border-radius: 4px; background: none; color: #fff; font: 500 14px Barlow, sans-serif; cursor: pointer; }
+.atsurvey-links button:hover { border-color: var(--mark); }
+.atsurvey-links button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.reading .atsurvey-src { margin: 6px 0 0; font-size: 12px; color: #c3cdd4; }
+@media (max-width: 480px) { .atsurvey dl { grid-template-columns: 1fr; gap: 2px; } .atsurvey dd { margin-bottom: 8px; } }

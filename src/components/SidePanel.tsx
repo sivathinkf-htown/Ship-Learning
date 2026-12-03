@@ -10,6 +10,9 @@ import type { Profile } from '../model/geom';
 import { useTermLinker } from './Glossary';
 import { GLOSSARY } from '../data/glossary';
 import { connectionsOf } from '../data/connections';
+import type { ReactNode } from 'react';
+import type { CrackSpot } from '../lessons/cracks';
+import { GROUPS } from '../data/groups';
 
 /** Which Sections page shows each stiffener shape used in the models. */
 const FAMILY_OF: Record<Profile, FamilyId> = { bulb: 'bulb', L: 'unequal', T: 'tbar', flat: 'flat' };
@@ -43,6 +46,9 @@ export function SidePanel({
   profiles,
   onPickPart,
   onOpenSection,
+  cracks,
+  onOpenCracks,
+  survey,
 }: {
   part: Part | null;
   ship: ShipDef;
@@ -50,6 +56,12 @@ export function SidePanel({
   profiles: Record<string, Profile[]>;
   onPickPart: (id: string) => void;
   onOpenSection: (id: FamilyId) => void;
+  /** Where cracks usually start on this ship (from the lesson). */
+  cracks: CrackSpot[];
+  /** Open the cracks lesson at this spot (its number in `cracks`). */
+  onOpenCracks: (spot: number) => void;
+  /** Private site: what the rules say about this part at a survey. */
+  survey?: ReactNode;
 }) {
   // Underline glossary words, but not the part's own name (no "keel" link on the keel plate).
   const own = part ? GLOSSARY.filter((t) => t.match.some((m) => part.name.toLowerCase().includes(m))).map((t) => t.id) : [];
@@ -69,6 +81,28 @@ export function SidePanel({
         <p className="muted">
           Tip: use <strong>Explode</strong> and <strong>Cut</strong> under the model to see inside.
         </p>
+        <h3 id="all-parts">All parts</h3>
+        <div className="parts-index">
+          {GROUPS.filter((g) => ship.parts.some((p) => p.group === g.id)).map((g) => (
+            <section key={g.id}>
+              <h4>
+                <span className="sw" style={{ background: g.color }} />
+                {g.name}
+              </h4>
+              <ul>
+                {ship.parts
+                  .filter((p) => p.group === g.id)
+                  .map((p) => (
+                    <li key={p.id}>
+                      <button className="linklike u" onClick={() => onPickPart(p.id)}>
+                        {p.name}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       </div>
     );
   }
@@ -87,6 +121,8 @@ export function SidePanel({
       <p>{link(part.whatItDoes)}</p>
       <SizeAndShape part={part} ship={ship} profiles={profiles} onOpenSection={onOpenSection} />
       <Connected part={part} ship={ship} onPick={onPickPart} />
+      <Cracks spots={cracks.map((c, i) => ({ c, i })).filter(({ c }) => c.ids.includes(part.id))} onOpen={onOpenCracks} link={link} />
+      {survey}
       <ExplainBlock ex={explainPart(ship, part.id)} link={link} />
       <h3>Where it is in the ship</h3>
       <p>
@@ -169,6 +205,24 @@ function Connected({ part, ship, onPick }: { part: Part; ship: ShipDef; onPick: 
         {row('Holds up', holdsUp)}
         {row('Rests on', restsOn)}
       </dl>
+    </>
+  );
+}
+
+/** Where this part usually cracks, from the "Where cracks start" lesson. */
+function Cracks({ spots, onOpen, link }: { spots: { c: CrackSpot; i: number }[]; onOpen: (spot: number) => void; link: (t: string) => ReactNode }) {
+  if (!spots.length) return null;
+  return (
+    <>
+      <h3>Where it cracks</h3>
+      {spots.map(({ c, i }) => (
+        <p key={c.title} className="part-crack">
+          <strong>{c.title}.</strong> {link(c.look)}{' '}
+          <button className="linklike u" onClick={() => onOpen(i)}>
+            Why it cracks there
+          </button>
+        </p>
+      ))}
     </>
   );
 }
